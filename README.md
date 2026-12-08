@@ -23,6 +23,7 @@ python3 eval/run_eval.py --base-url http://127.0.0.1:8000 --questions eval/publi
   索引缓存键包含知识库文件内容，换库后会自动失效重建；`.cache/index.json` 是生成物，不再提交。
 - 调试过程、每个问题的根因、对应提交和回归测试：见 `DEBUG_LOG.md`。
 - 修复后公开评测 **22/22**：`reports/after-fixes/report.md`；初始基线 7/22：`reports/baseline/report.md`。
+- 每修完一个 bug 单独评测的分数推进（7 → 9 → 11 → 11 → 15 → 15 → 16 → 22）：见 `DEBUG_LOG.md` 的「得分推进」表，原始报告在 `reports/progression/`。
 - 实现口径以知识库 `KB-001` 为准，系统“今天”固定为 2026-09-01；
   检索为 BM25 + 中文二元组 + 从知识库读取的别名词典，换知识库后不需要改代码。
 

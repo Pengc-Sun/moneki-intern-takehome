@@ -7,6 +7,24 @@
 
 系统的“今天”按契约固定为 2026-09-01；数据口径一律以知识库 `KB-001`（v3，2026-05-01 生效）为准。
 
+## 得分推进（每个提交后单独评测）
+
+评测方法：对每个提交单独 `git worktree` 出干净副本，删掉 `.cache` 与 `var`，执行 `make rebuild` 后起服务，再用同一份 `eval/run_eval.py` 跑 22 题。
+原始报告在 `reports/progression/<步骤>/`。
+
+| 步骤 | 提交 | 修复 | 总分 | 全绿题数 | 本步新转绿 | 分类得分（metrics / retrieval / health） |
+|---|---|---|---|---|---|---|
+| 0 基线 | `db0514a` | 接手时 | **7.00 / 22.00** | 7 / 22 | M04 M05 R06 R07 R09 R12 R14 | 2 / 5 / 0 |
+| 1 | `51edf05` | 清洗去重按七字段 | **9.00 / 22.00** | 9 / 22 | M03 M06 | 4 / 5 / 0 |
+| 2 | `cfe81c5` | 汇总指标含退款、订单去重 | **11.00 / 22.00** | 11 / 22 | M01 M02 | 6 / 5 / 0 |
+| 3 | `79ef54a` | 加载 `.txt/.html` | **11.00 / 22.00** | 11 / 22 | 无 | 6 / 5 / 0 |
+| 4 | `d6bd067` | 索引保留全部片段 | **15.00 / 22.00** | 15 / 22 | R02 R03 R08 R10 | 6 / 9 / 0 |
+| 5 | `9d0fb52` | 缓存键含知识库内容 | **15.00 / 22.00** | 15 / 22 | 无 | 6 / 9 / 0 |
+| 6 | `b5fa170` | `kb_docs` 数索引文档 | **16.00 / 22.00** | 16 / 22 | N01 | 6 / 9 / 1 |
+| 7 | `262239c` | 中文二元组分词 | **22.00 / 22.00** | 22 / 22 | R01 R04 R05 R11 R13 R15 | 6 / 15 / 1 |
+
+第 3、5 步分数没动，正是题目说的「问题互相遮挡」：`.txt/.html` 虽然进了文档列表，但索引每篇只留最后一块（#4），KB-062 的营业时间中段仍取不到；缓存键修的是第二轮换库的正确性，干净环境本来就会重建，所以当前题库分数不变。把后面两处修掉，分数才继续走。
+
 ## 1. 清洗去重把合法多行订单当成重复行
 
 | 项 | 内容 |
@@ -16,6 +34,7 @@
 | 验证 | 独立脚本按 KB-001 规范化 + 按「七个字段完全相同」去重，得到 `kept 18168 / sales 18086 / refunds 82`；M01–M04 的净营业额、退款、订单数、销量、客单价与题库期望逐项相等。基线清洗台账则是 `6_duplicate_row: 429, kept_rows: 17839`。 |
 | 根因 | `starter/kbqa/cleaning.py:143-146`：`seen` 集合里只放 `order_id`，判断也只用 `if order_id in seen`。同一订单点两个商品时 `order_id` 相同，第二行被误删，违反 KB-001 §3.6「共用订单号的不同商品行必须保留」。 |
 | 修复 | 本提交 `fix(cleaning): 按 KB-001 七字段去重，保留多行订单`。判断与写入都改用完整 `key`。 |
+| 修复后得分 | **9.00 / 22.00**（+2：M03、M06 转绿），见上方推进表。 |
 | 回归测试 | `tests/test_regressions.py::test_duplicates_and_multi_row_orders`。修复前红：`assert 2 == 1`（把两条不同商品行算成了重复），见 `reports/red-tests.log`。同提交的 `test_daily_metrics_refund_on_its_own_date` 修复前红：`assert 20.0 == 30.0`；M06 的偏差就是这一处连带出来的。 |
 
 ## 2. 汇总指标把退款行排除，订单数按明细行数算
@@ -27,6 +46,7 @@
 | 验证 | 对数：M01 的退款期望 711 与退款行金额之和绝对值一致；用独立脚本按 KB-001 §4 计算 `net=157717 / refund=711 / orders=4286 / qty=6572 / aov=36.8`，与题库期望逐项相等。单测里修复前 `refund_amount` 是 `0.0`、净营业额是 `40.0`，修复后为 `10.0`、`30.0`。 |
 | 根因 | `starter/kbqa/tools.py:90-103`：SQL 里写死 `WHERE ... AND is_refund = 0`，把退款行整行排除；第二列直接返回常量 `0`；订单数用 `COUNT(*)`（明细行数）；销量只加销售行。 |
 | 修复 | 本提交 `fix(metrics): net revenue includes refunds, orders distinct by order_id`。SQL 改为：净额 `SUM(amount_cents)`、退款 `-SUM(退款行 amount_cents)`、订单 `COUNT(DISTINCT 销售行 order_id)`、销量 `销售行 qty - 退款行 qty`。 |
+| 修复后得分 | **11.00 / 22.00**（+2：M01、M02 转绿），指标类满分。 |
 | 回归测试 | `tests/test_regressions.py::test_summary_counters_follow_kb001`。修复前红：`assert 0.0 == 10.0`（退款金额为 0），见 `reports/red-tests.log`。每日接口本身已经按行汇总退款，M06 的偏差来自 #1，本提交未改 `daily_metrics`。 |
 
 ## 3. 知识库只加载 `.md`，`.txt` / `.html` 被静默跳过
@@ -38,6 +58,7 @@
 | 验证 | 用真实知识库跑重建：修复前缓存里只有 25 篇、没有任何 `.txt/.html`；修复后重建输出「35 篇文档，186 个片段」。单测修复前只认出 `{'KB-001'}`，修复后 `{'KB-001','KB-002','KB-003'}`，且 HTML 只留可见正文（`alert` 不出现）。 |
 | 根因 | `starter/kbqa/loader.py:13`：`SUPPORTED_SUFFIXES = {".md", ".markdown"}`。契约与知识库 README 都说明 `.txt` 与 `.html` 是正式文档（无 YAML 头，信息在正文里）。 |
 | 修复 | 本提交 `fix(loader): index .txt and .html documents too`，白名单补 `.txt/.html/.htm`；已有 GB18030 解码与 HTML 可见正文解析直接复用。 |
+| 修复后得分 | **11.00 / 22.00**（与上一步相同）。这一步确实把文档加载进来了，但检索仍被 #4「每篇只留一块」和 #7「整句分词」遮挡，所以分数不动。 |
 | 回归测试 | `tests/test_regressions.py::test_loader_indexes_txt_and_html`。修复前红：`assert {'KB-001'} == {'KB-001','KB-002','KB-003'}`，见 `reports/red-tests.log`。 |
 
 ## 4. 建索引时按 doc_id 去重，每篇文档只剩最后一块
@@ -49,6 +70,7 @@
 | 验证 | 比较 `len(chunk_documents(documents))` 与 `len(index.chunks)`：真实知识库是 186 对 25；`.cache/index.json` 里每篇文档也确实只有一条 chunk。修复后用 `make rebuild` 输出「35 篇文档，186 个片段」。 |
 | 根因 | `starter/kbqa/index.py:161`：`list({chunk.doc_id: chunk for chunk in chunk_documents(documents)}.values())`。字典推导以 `doc_id` 为键，同一篇的后续块覆盖前面的块，最后只留下**最后一块**；过敏原表、退款时限这类正文中段因此丢失。 |
 | 修复 | 本提交 `fix(index): keep every chunk instead of one per doc`，直接使用 `chunk_documents(documents)` 的完整结果。 |
+| 修复后得分 | **15.00 / 22.00**（+4：R02、R03、R08、R10 转绿）。 |
 | 回归测试 | `tests/test_regressions.py::test_index_keeps_every_chunk`。修复前红：`assert 1 > 1`（长文只切出 1 块），见 `reports/red-tests.log`。本提交后全量测试 `22 passed`。 |
 
 ## 5. 索引缓存键不感知知识库内容，仓库里还提交了陈旧索引
@@ -60,6 +82,7 @@
 | 验证 | 直接调用 `content_key`：改掉知识库里一个 `.txt` 的内容，前后哈希完全相同（红测里的两个 `8651fac…`）。修复后再重建，缓存键变为新的 `32db02fa638d`，片段数 186；换一份知识库（第二轮）时键会再次变化。 |
 | 根因 | 1) `starter/kbqa/index.py:23-27` 的 `content_key` 只拼 `INDEX_VERSION/CHUNKER_VERSION/TOKENIZER_VERSION`；2) `starter/kbqa/rebuild.py:22` 调 `load_index(..., rebuild=False)`；3) `starter/.cache/index.json` 被提交进仓库，是一份与当时知识库不一致的生成物。 |
 | 修复 | 本提交 `fix(index): key the cache by KB content and force rebuild on rebuild`：缓存键加入相对路径与文件内容；`make rebuild` 显式 `rebuild=True`；把 `.cache/` 加入 `.gitignore` 并取消跟踪，不再提交生成索引。 |
+| 修复后得分 | **15.00 / 22.00**（与上一步相同）。这是预期内：它保的是第二轮换数据/知识库后不会读旧索引；当前题库每次评测都从干净环境重建，所以分数不变。 |
 | 回归测试 | `tests/test_regressions.py::test_index_cache_key_tracks_kb_content`。修复前红：改动知识库前后哈希相等（`assert '8651fac…' != '8651fac…'`），见 `reports/red-tests.log`。本提交后全量测试 `23 passed`。 |
 
 ## 6. `/api/health` 的 `kb_docs` 把目录说明文件也数进去了
@@ -71,6 +94,7 @@
 | 验证 | `kb_docs` 的实现是 `kb_dir.rglob("*")` 数所有普通文件；契约 §1 要求「实际进入索引的文档数，不是目录里的文件数」。修复后返回 35，与 `len(index.docs_meta)` 一致。 |
 | 根因 | `starter/kbqa/service.py:70`：`sum(1 for path in self.settings.kb_dir.rglob("*") if path.is_file())`。 |
 | 修复 | 本提交 `fix(health): report indexed document count`，改为 `len(self.index.docs_meta)`。`valid_sales_rows` 的偏差来自 #1，本提交未改。 |
+| 修复后得分 | **16.00 / 22.00**（+1：N01 转绿）。 |
 | 回归测试 | `tests/test_regressions.py::test_health_counts_indexed_docs_and_clean_rows`。修复前红：`assert 4 == 3`（把 README 也数成了文档），见 `reports/red-tests.log`。本提交后全量测试 `24 passed`。 |
 
 ## 7. 中文问句按空白切词，整句变成一个 token
@@ -82,6 +106,7 @@
 | 验证 | 用修复前的 `tokenize` 跑两句：`'外卖订单多久内可以申请退款' -> ['外卖订单多久内可以申请退款']`、`'员工折扣几折' -> ['员工折扣几折']`（见 `reports/red-tests-tokenizer.log`）。改为汉字二元组后，同一句切成 `外卖/卖订/订单/…/退款`；重建索引并复跑公开题库，检索 15 题全绿，总分 16 → 22。 |
 | 根因 | `starter/kbqa/tokenizer.py:20-22`：`tokenize` 按空白切分，没有处理连续汉字。注释里提到的「二元组」并没有真正实现。 |
 | 修复 | 本提交 `fix(tokenizer): split CJK text into bigrams for BM25`：英文/数字按整词，连续汉字按二元组切（单字保留）；`TOKENIZER_VERSION` 升到 `tokenizer-3`，配合 #5 的内容缓存键自动重建索引。 |
+| 修复后得分 | **22.00 / 22.00**（+6：R01、R04、R05、R11、R13、R15 转绿），检索类满分。 |
 | 回归测试 | `tests/test_regressions.py::test_tokenize_chinese_into_searchable_terms`（修复前：`assert '退款' in ['外卖订单多久内可以申请退款']`）与 `::test_retrieval_finds_chinese_policy_doc`（不靠别名，KB-001 必须是得分最高的一块）。本提交后全量测试 `26 passed`，公开评测 **22.00 / 22.00**，见 `reports/after-fixes/report.md`。 |
 
 ## AI 用法

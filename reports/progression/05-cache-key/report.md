@@ -1,0 +1,141 @@
+# 评测报告
+
+- 服务地址：`http://127.0.0.1:8035`
+- 题库：`/tmp/moneki-progress-05-cache-key/eval/public_questions.jsonl`
+- 生成时间：2026-12-08 21:00:42
+- 知识库：载入 35 份文档（用于 quote 逐字校验）
+
+## 总分
+
+**15.00 / 22.00（68.2%）**，15 题全绿 / 共 22 题。
+
+每题耗时：中位数 0.00 秒，最大 0.00 秒，合计 0.0 秒。
+
+## 分类别
+
+| 类别 | 得分 | 满分 | 比例 | 全绿题数 |
+|---|---|---|---|---|
+| 指标接口（`metrics`） | 6.00 | 6.00 | 100.0% | 6 / 6 |
+| 检索质量（`retrieval`） | 9.00 | 15.00 | 60.0% | 9 / 15 |
+| 健康检查（`health`） | 0.00 | 1.00 | 0.0% | 0 / 1 |
+
+## `/api/health` 快照
+
+```json
+{
+  "status": "ok",
+  "llm_mode": "mock",
+  "kb_docs": 36,
+  "kb_chunks": 186,
+  "valid_sales_rows": 18168,
+  "today": "2026-09-01",
+  "data_period": {
+    "start": "2026-05-01",
+    "end": "2026-08-31"
+  },
+  "cleaning_report": {
+    "raw_rows": 18506,
+    "removed": {
+      "1_unparseable_date": 8,
+      "2_empty_amount": 150,
+      "3_qty_le_zero": 30,
+      "4_store_not_in_stores": 10,
+      "5_product_not_in_products": 40,
+      "6_duplicate_row": 100,
+      "note_unparseable_amount": 0
+    },
+    "kept_rows": 18168,
+    "kept_sales_rows": 18086,
+    "kept_refund_rows": 82
+  },
+  "index_key": "76b6202537a8",
+  "kb_warnings": [
+    "跳过没有 KB 编号的文件：README.md"
+  ]
+}
+```
+
+## 没通过的题（7 道）
+
+### R01（retrieval，0.00 / 1.00 分）
+
+- 第 1 轮（未通过）：外卖订单多久内可以申请退款
+  - 回答：["KB-001", "KB-003", "KB-062", "KB-020", "KB-021"]
+  - ❌ `gold_all`：top-5 里缺少 KB-013
+    - 期望：["KB-013"]
+    - 实际：["KB-001", "KB-003", "KB-062", "KB-020", "KB-021"]
+
+### R04（retrieval，0.00 / 1.00 分）
+
+- 第 1 轮（未通过）：三文鱼那次断供供应商赔了多少钱
+  - 回答：["KB-001", "KB-003", "KB-062", "KB-020", "KB-021"]
+  - ❌ `gold_all`：top-5 里缺少 KB-022
+    - 期望：["KB-022"]
+    - 实际：["KB-001", "KB-003", "KB-062", "KB-020", "KB-021"]
+
+### R05（retrieval，0.00 / 1.00 分）
+
+- 第 1 轮（未通过）：发票怎么开
+  - 回答：["KB-001", "KB-003", "KB-062", "KB-020", "KB-021"]
+  - ❌ `gold_all`：top-5 里缺少 KB-061
+    - 期望：["KB-061"]
+    - 实际：["KB-001", "KB-003", "KB-062", "KB-020", "KB-021"]
+
+### R11（retrieval，0.00 / 1.00 分）
+
+- 第 1 轮（未通过）：冷萃乌龙茶首月的目标销量是多少
+  - 回答：["KB-003", "KB-022", "KB-022", "KB-040", "KB-041"]
+  - ❌ `gold_all`：top-5 里缺少 KB-028
+    - 期望：["KB-028"]
+    - 实际：["KB-003", "KB-022", "KB-022", "KB-040", "KB-041"]
+
+### R13（retrieval，0.00 / 1.00 分）
+
+- 第 1 轮（未通过）：台风那天几点提前闭店
+  - 回答：["KB-001", "KB-003", "KB-062", "KB-020", "KB-021"]
+  - ❌ `gold_any`：top-5 里一个金标文档都没有
+    - 期望：["KB-026", "KB-053"]
+    - 实际：["KB-001", "KB-003", "KB-062", "KB-020", "KB-021"]
+
+### R15（retrieval，0.00 / 1.00 分）
+
+- 第 1 轮（未通过）：员工折扣几折，能不能和活动叠加
+  - 回答：["KB-001", "KB-003", "KB-062", "KB-020", "KB-021"]
+  - ❌ `gold_all`：top-5 里缺少 KB-014
+    - 期望：["KB-014"]
+    - 实际：["KB-001", "KB-003", "KB-062", "KB-020", "KB-021"]
+
+### N01（health，0.00 / 1.00 分）
+
+- 第 1 轮（未通过）：GET /api/health
+  - 回答：{"status": "ok", "llm_mode": "mock", "kb_docs": 36, "kb_chunks": 186, "valid_sales_rows": 18168, "today": "2026-09-01", "data_period": {"start": "2026-05-01", "end": "2026-08-31"}, "cleaning_report": {"raw_rows": 18506, "removed": {"1_unparseable_date": 8, "2_empty_amount": 150, "3_qty_le_zero": 30,…
+  - ❌ `expect.kb_docs`：kb_docs 差了 1.00（容差 0.0）
+    - 期望：35
+    - 实际：36
+
+## 全部题目
+
+| 题号 | 类别 | 得分 | 满分 | 耗时（秒） |
+|---|---|---|---|---|
+| M01 | metrics | 1.00 | 1.00 | 0.00 |
+| M02 | metrics | 1.00 | 1.00 | 0.00 |
+| M03 | metrics | 1.00 | 1.00 | 0.00 |
+| M04 | metrics | 1.00 | 1.00 | 0.00 |
+| M05 | metrics | 1.00 | 1.00 | 0.00 |
+| M06 | metrics | 1.00 | 1.00 | 0.00 |
+| R01 | retrieval | 0.00 | 1.00 | 0.00 |
+| R02 | retrieval | 1.00 | 1.00 | 0.00 |
+| R03 | retrieval | 1.00 | 1.00 | 0.00 |
+| R04 | retrieval | 0.00 | 1.00 | 0.00 |
+| R05 | retrieval | 0.00 | 1.00 | 0.00 |
+| R06 | retrieval | 1.00 | 1.00 | 0.00 |
+| R07 | retrieval | 1.00 | 1.00 | 0.00 |
+| R08 | retrieval | 1.00 | 1.00 | 0.00 |
+| R09 | retrieval | 1.00 | 1.00 | 0.00 |
+| R10 | retrieval | 1.00 | 1.00 | 0.00 |
+| R11 | retrieval | 0.00 | 1.00 | 0.00 |
+| R12 | retrieval | 1.00 | 1.00 | 0.00 |
+| R13 | retrieval | 0.00 | 1.00 | 0.00 |
+| R14 | retrieval | 1.00 | 1.00 | 0.00 |
+| R15 | retrieval | 0.00 | 1.00 | 0.00 |
+| N01 | health | 0.00 | 1.00 | 0.00 |
