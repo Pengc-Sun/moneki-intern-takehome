@@ -28,3 +28,14 @@
 | 根因 | `starter/kbqa/tools.py:90-103`：SQL 里写死 `WHERE ... AND is_refund = 0`，把退款行整行排除；第二列直接返回常量 `0`；订单数用 `COUNT(*)`（明细行数）；销量只加销售行。 |
 | 修复 | 本提交 `fix(metrics): net revenue includes refunds, orders distinct by order_id`。SQL 改为：净额 `SUM(amount_cents)`、退款 `-SUM(退款行 amount_cents)`、订单 `COUNT(DISTINCT 销售行 order_id)`、销量 `销售行 qty - 退款行 qty`。 |
 | 回归测试 | `tests/test_regressions.py::test_summary_counters_follow_kb001`。修复前红：`assert 0.0 == 10.0`（退款金额为 0），见 `reports/red-tests.log`。每日接口本身已经按行汇总退款，M06 的偏差来自 #1，本提交未改 `daily_metrics`。 |
+
+## 3. 知识库只加载 `.md`，`.txt` / `.html` 被静默跳过
+
+| 项 | 内容 |
+|---|---|
+| 现象 | R03「Super Souper 周五晚上营业到几点」缺 KB-062（旧 OA 导出的 `.txt`）；R04「三文鱼那次断供」缺 KB-022（供应商英文邮件 `.txt`）；R05「发票怎么开」缺 KB-061（官网 FAQ `.html`）。 |
+| 假设 | 先怀疑文件名编码或 doc_id 正则不认；直接看文件都在、编号也规范。又怀疑 HTML 解析把正文丢了。最后在 `load_knowledge_base` 的循环入口看到 `SUPPORTED_SUFFIXES` 只有 `.md`，文件在遍历时就被 `continue` 掉了，根本没进解析。 |
+| 验证 | 用真实知识库跑重建：修复前缓存里只有 25 篇、没有任何 `.txt/.html`；修复后重建输出「35 篇文档，186 个片段」。单测修复前只认出 `{'KB-001'}`，修复后 `{'KB-001','KB-002','KB-003'}`，且 HTML 只留可见正文（`alert` 不出现）。 |
+| 根因 | `starter/kbqa/loader.py:13`：`SUPPORTED_SUFFIXES = {".md", ".markdown"}`。契约与知识库 README 都说明 `.txt` 与 `.html` 是正式文档（无 YAML 头，信息在正文里）。 |
+| 修复 | 本提交 `fix(loader): index .txt and .html documents too`，白名单补 `.txt/.html/.htm`；已有 GB18030 解码与 HTML 可见正文解析直接复用。 |
+| 回归测试 | `tests/test_regressions.py::test_loader_indexes_txt_and_html`。修复前红：`assert {'KB-001'} == {'KB-001','KB-002','KB-003'}`，见 `reports/red-tests.log`。 |

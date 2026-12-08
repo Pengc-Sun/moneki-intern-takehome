@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from kbqa.cleaning import build_clean_db
+from kbqa.loader import load_knowledge_base
 from kbqa.tools import DataTools
 
 
@@ -90,3 +91,30 @@ def test_daily_metrics_refund_on_its_own_date(tools):
     assert days["2026-06-02"]["orders"] == 1
     assert days["2026-06-03"]["orders"] == 0
     assert days["2026-06-03"]["aov"] is None
+
+
+def _write_kb(root: Path) -> None:
+    (root / "KB-001_手册.md").write_text(
+        "---\ndoc_id: KB-001\ntitle: 手册\ntype: 手册\n---\n\n# 手册\n\n正文甲。\n",
+        encoding="utf-8",
+    )
+    (root / "KB-002_旧通知.txt").write_text("标题：旧通知\n自 2026-06-01 起执行。\n", encoding="utf-8")
+    (root / "KB-003_FAQ.html").write_text(
+        "<html><head><title>FAQ - 公司站点</title><style>.x{color:red}</style></head>"
+        "<body><h1>常见问题</h1><p>发票请找前台。</p><script>alert('x')</script></body></html>",
+        encoding="utf-8",
+    )
+    (root / "README.md").write_text("目录说明，不是知识库文档。\n", encoding="utf-8")
+
+
+def test_loader_indexes_txt_and_html(tmp_path):
+    """KB-061(.html)、KB-022/KB-062(.txt) 也是文档，不能只收 .md。"""
+    _write_kb(tmp_path)
+    documents, warnings = load_knowledge_base(tmp_path)
+
+    ids = {document.doc_id for document in documents}
+    assert ids == {"KB-001", "KB-002", "KB-003"}
+    by_id = {document.doc_id: document for document in documents}
+    assert "发票请找前台" in by_id["KB-003"].text
+    assert "alert" not in by_id["KB-003"].text
+    assert any("README.md" in warning for warning in warnings)
