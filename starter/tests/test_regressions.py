@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from kbqa.cleaning import build_clean_db
-from kbqa.index import build_index
+from kbqa.index import build_index, content_key
 from kbqa.loader import load_knowledge_base
 from kbqa.tools import DataTools
 
@@ -132,3 +132,14 @@ def test_index_keeps_every_chunk(tmp_path):
 
     assert len(index.chunks) > 1
     assert len({chunk.chunk_id for chunk in index.chunks}) == len(index.chunks)
+
+
+def test_index_cache_key_tracks_kb_content(tmp_path):
+    """换知识库内容后缓存键必须变化，否则 make rebuild 会继续读旧索引。"""
+    _write_kb(tmp_path)
+    before = content_key(tmp_path)
+
+    (tmp_path / "KB-002_旧通知.txt").write_text("标题：新通知\n内容改了。\n", encoding="utf-8")
+    after = content_key(tmp_path)
+
+    assert before != after

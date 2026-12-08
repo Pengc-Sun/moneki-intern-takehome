@@ -50,3 +50,14 @@
 | 根因 | `starter/kbqa/index.py:161`：`list({chunk.doc_id: chunk for chunk in chunk_documents(documents)}.values())`。字典推导以 `doc_id` 为键，同一篇的后续块覆盖前面的块，最后只留下**最后一块**；过敏原表、退款时限这类正文中段因此丢失。 |
 | 修复 | 本提交 `fix(index): keep every chunk instead of one per doc`，直接使用 `chunk_documents(documents)` 的完整结果。 |
 | 回归测试 | `tests/test_regressions.py::test_index_keeps_every_chunk`。修复前红：`assert 1 > 1`（长文只切出 1 块），见 `reports/red-tests.log`。本提交后全量测试 `22 passed`。 |
+
+## 5. 索引缓存键不感知知识库内容，仓库里还提交了陈旧索引
+
+| 项 | 内容 |
+|---|---|
+| 现象 | 修好 #3、#4 后，`make rebuild` 仍可能读回旧索引；基线提交里的 `.cache/index.json` 只有 25 篇文档，缺 KB-011、KB-013、KB-025～KB-029、KB-061、KB-062 等 10 份，恰好就是 R01/R05/R08/R10/R11/R13/R15 要的金标文档。 |
+| 假设 | 先以为这些文件没被加载（那是 #3/#4），但即使文件已进文档列表，索引内容仍不更新。接着怀疑 `make rebuild` 没有真正重建：看 `rebuild.py` 调 `load_index` 时没传 `rebuild=True`，而 `content_key` 只哈希三个版本号，不哈希知识库内容，所以旧缓存的 key 一直「有效」。 |
+| 验证 | 直接调用 `content_key`：改掉知识库里一个 `.txt` 的内容，前后哈希完全相同（红测里的两个 `8651fac…`）。修复后再重建，缓存键变为新的 `32db02fa638d`，片段数 186；换一份知识库（第二轮）时键会再次变化。 |
+| 根因 | 1) `starter/kbqa/index.py:23-27` 的 `content_key` 只拼 `INDEX_VERSION/CHUNKER_VERSION/TOKENIZER_VERSION`；2) `starter/kbqa/rebuild.py:22` 调 `load_index(..., rebuild=False)`；3) `starter/.cache/index.json` 被提交进仓库，是一份与当时知识库不一致的生成物。 |
+| 修复 | 本提交 `fix(index): key the cache by KB content and force rebuild on rebuild`：缓存键加入相对路径与文件内容；`make rebuild` 显式 `rebuild=True`；把 `.cache/` 加入 `.gitignore` 并取消跟踪，不再提交生成索引。 |
+| 回归测试 | `tests/test_regressions.py::test_index_cache_key_tracks_kb_content`。修复前红：改动知识库前后哈希相等（`assert '8651fac…' != '8651fac…'`），见 `reports/red-tests.log`。本提交后全量测试 `23 passed`。 |
