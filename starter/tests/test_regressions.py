@@ -168,3 +168,35 @@ def test_health_counts_indexed_docs_and_clean_rows(tmp_path, monkeypatch):
     assert body["kb_docs"] == 3
     assert body["valid_sales_rows"] == 5
     assert body["kb_chunks"] == 3
+
+
+def test_tokenize_chinese_into_searchable_terms():
+    """中文没有空格，整句当一个 token 等于没有检索，必须切成可命中的词。"""
+    from kbqa.tokenizer import tokenize
+
+    terms = tokenize("外卖订单多久内可以申请退款")
+
+    assert "退款" in terms
+    assert len(terms) > 1
+
+
+def test_retrieval_finds_chinese_policy_doc(tmp_path):
+    """不靠商品/门店别名、只靠中文正文也能把正确文档打到最高分。"""
+    from kbqa.tokenizer import tokenize
+
+    (tmp_path / "KB-001_退款.md").write_text(
+        "---\ndoc_id: KB-001\ntitle: 退款政策\n---\n\n"
+        "# 退款政策\n\n外卖订单在订单送达后 24 小时内可以申请退款。\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "KB-002_折扣.md").write_text(
+        "---\ndoc_id: KB-002\ntitle: 员工折扣\n---\n\n"
+        "# 员工折扣\n\n员工本人用餐可以享受八折优惠。\n",
+        encoding="utf-8",
+    )
+    index = build_index(tmp_path)
+    query = "外卖订单多久内可以申请退款"
+    scores = index.score_terms({term: 1.0 for term in tokenize(query)})
+
+    best = max(scores, key=scores.get)
+    assert index.chunks[best].doc_id == "KB-001"

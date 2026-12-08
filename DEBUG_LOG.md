@@ -72,3 +72,28 @@
 | 根因 | `starter/kbqa/service.py:70`：`sum(1 for path in self.settings.kb_dir.rglob("*") if path.is_file())`。 |
 | 修复 | 本提交 `fix(health): report indexed document count`，改为 `len(self.index.docs_meta)`。`valid_sales_rows` 的偏差来自 #1，本提交未改。 |
 | 回归测试 | `tests/test_regressions.py::test_health_counts_indexed_docs_and_clean_rows`。修复前红：`assert 4 == 3`（把 README 也数成了文档），见 `reports/red-tests.log`。本提交后全量测试 `24 passed`。 |
+
+## 7. 中文问句按空白切词，整句变成一个 token
+
+| 项 | 内容 |
+|---|---|
+| 现象 | 修完 #1–#6 后分数到 16/22，剩下 6 道检索题。R01/R04/R05/R13/R15 返回的文档列表完全一样（`KB-001, KB-003, KB-062, KB-020, KB-021`），这些结果大多是 0 分补齐的 padding；R11 还出现同一文档重复占位。 |
+| 假设 | 先怀疑别名词典覆盖不够，但「发票怎么开」「台风几点闭店」「员工折扣」都不是商品/门店别名，扩写无从下手。反过来看，能过的检索题几乎都带商品名或门店名（`牛肉poke`、`Super Souper`），是别名扩写兜住了。于是检查分词器：`tokenize` 是 `normalise(text).split()`，中文没有空格，整句就是**一个** token，BM25 只能匹配完全相同的句子。 |
+| 验证 | 用修复前的 `tokenize` 跑两句：`'外卖订单多久内可以申请退款' -> ['外卖订单多久内可以申请退款']`、`'员工折扣几折' -> ['员工折扣几折']`（见 `reports/red-tests-tokenizer.log`）。改为汉字二元组后，同一句切成 `外卖/卖订/订单/…/退款`；重建索引并复跑公开题库，检索 15 题全绿，总分 16 → 22。 |
+| 根因 | `starter/kbqa/tokenizer.py:20-22`：`tokenize` 按空白切分，没有处理连续汉字。注释里提到的「二元组」并没有真正实现。 |
+| 修复 | 本提交 `fix(tokenizer): split CJK text into bigrams for BM25`：英文/数字按整词，连续汉字按二元组切（单字保留）；`TOKENIZER_VERSION` 升到 `tokenizer-3`，配合 #5 的内容缓存键自动重建索引。 |
+| 回归测试 | `tests/test_regressions.py::test_tokenize_chinese_into_searchable_terms`（修复前：`assert '退款' in ['外卖订单多久内可以申请退款']`）与 `::test_retrieval_finds_chinese_policy_doc`（不靠别名，KB-001 必须是得分最高的一块）。本提交后全量测试 `26 passed`，公开评测 **22.00 / 22.00**，见 `reports/after-fixes/report.md`。 |
+
+## AI 用法
+
+用了 Qoder（QoderCN 编程 Agent）读代码、跑 `pytest`、写独立核对脚本、改代码和整理记录；用 `sqlite3` 直接查 `data/pos.db`，用仓库自带的 `eval/run_eval.py` 打分。没有配置任何大模型 Key，也没有让模型参与运行时。
+
+AI 给过、但被我否掉的诊断和修复：
+
+- **错误诊断：退款是行数偏差的主因。** 我一开始让 AI 从「退款金额为 0」入手，它给出的方向是修退款汇总。但独立脚本按 KB-001 重算后发现：退款行并没有被清洗删掉（82 行），`valid_sales_rows` 少的 329 行来自去重按 `order_id` 误删多行订单。如果不先算这一遍，修完退款后行数仍然对不上。
+- **错误判断：M06 是每日汇总的 bug。** 起初以为 `daily_metrics` 的退款归属写错了；实际它已经按行求和，M06 的 22 元差额是 #1 的去重连带出来的，修完 #1 后 M06 自动变绿。我把这条写进 #1，而不是硬改每日接口。
+- **错误测试：检索回归测试一开始是「假绿」。** AI 写的第一版 `test_retrieval_finds_chinese_policy_doc` 在整句分词下也通过了——因为无命中时补齐逻辑按文档顺序补了 KB-001，测试只断言了 `doc_id`。我加了 `score > 0 and not padded` 才发现它根本没测到检索。
+- **错误测试：和 `conftest.py` 的全局桩冲突。** 该测试单独跑绿、全量跑红，因为 `conftest` 把 `Retriever.search` 换成了固定返回 KB-013。定位后改成直接验证 `BM25Index.score_terms` 的排序，不再依赖被替换的检索入口。
+- **AI 的错误假设：`.txt/.html` 没进索引是因为解析失败。** 实际是 `SUPPORTED_SUFFIXES` 白名单在解析前就把文件跳过了；加日志/数文档列表才看清。
+
+我的确认方式统一是「独立重算 + 公开评测 + 回归测试」三重核对：先用不依赖服务代码的脚本按 KB-001 算出期望值，再让服务跑同一区间对比，最后把行为固化成 pytest；不只看 AI 的解释或单次输出。
