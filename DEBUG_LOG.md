@@ -61,3 +61,14 @@
 | 根因 | 1) `starter/kbqa/index.py:23-27` 的 `content_key` 只拼 `INDEX_VERSION/CHUNKER_VERSION/TOKENIZER_VERSION`；2) `starter/kbqa/rebuild.py:22` 调 `load_index(..., rebuild=False)`；3) `starter/.cache/index.json` 被提交进仓库，是一份与当时知识库不一致的生成物。 |
 | 修复 | 本提交 `fix(index): key the cache by KB content and force rebuild on rebuild`：缓存键加入相对路径与文件内容；`make rebuild` 显式 `rebuild=True`；把 `.cache/` 加入 `.gitignore` 并取消跟踪，不再提交生成索引。 |
 | 回归测试 | `tests/test_regressions.py::test_index_cache_key_tracks_kb_content`。修复前红：改动知识库前后哈希相等（`assert '8651fac…' != '8651fac…'`），见 `reports/red-tests.log`。本提交后全量测试 `23 passed`。 |
+
+## 6. `/api/health` 的 `kb_docs` 把目录说明文件也数进去了
+
+| 项 | 内容 |
+|---|---|
+| 现象 | N01：`kb_docs` 返回 36，期望 35。知识库目录里实际有 36 个文件，其中 `README.md` 明确写着「不是知识库文档，不列入文档清单」。 |
+| 假设 | 先怀疑有重复 doc_id 或多加载了一篇；对照索引 `docs_meta` 是 35 篇，说明加载没错，是 health 的计数方式不同。 |
+| 验证 | `kb_docs` 的实现是 `kb_dir.rglob("*")` 数所有普通文件；契约 §1 要求「实际进入索引的文档数，不是目录里的文件数」。修复后返回 35，与 `len(index.docs_meta)` 一致。 |
+| 根因 | `starter/kbqa/service.py:70`：`sum(1 for path in self.settings.kb_dir.rglob("*") if path.is_file())`。 |
+| 修复 | 本提交 `fix(health): report indexed document count`，改为 `len(self.index.docs_meta)`。`valid_sales_rows` 的偏差来自 #1，本提交未改。 |
+| 回归测试 | `tests/test_regressions.py::test_health_counts_indexed_docs_and_clean_rows`。修复前红：`assert 4 == 3`（把 README 也数成了文档），见 `reports/red-tests.log`。本提交后全量测试 `24 passed`。 |

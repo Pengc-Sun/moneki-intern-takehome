@@ -143,3 +143,28 @@ def test_index_cache_key_tracks_kb_content(tmp_path):
     after = content_key(tmp_path)
 
     assert before != after
+
+
+def test_health_counts_indexed_docs_and_clean_rows(tmp_path, monkeypatch):
+    """kb_docs 数真正进索引的文档（README.md 不算），valid_sales_rows 数清洗后的行。"""
+    from kbqa import config
+    from kbqa.service import Service
+
+    data_dir = tmp_path / "data"
+    kb_dir = tmp_path / "kb"
+    data_dir.mkdir()
+    kb_dir.mkdir()
+    _make_pos_db(data_dir / "pos.db")
+    _write_kb(kb_dir)
+
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    monkeypatch.setenv("KB_DIR", str(kb_dir))
+    monkeypatch.setenv("VAR_DIR", str(tmp_path / "var"))
+    monkeypatch.setattr(config, "PROJECT_DIR", tmp_path)
+
+    service = Service()
+    body = service.health()
+
+    assert body["kb_docs"] == 3
+    assert body["valid_sales_rows"] == 5
+    assert body["kb_chunks"] == 3
