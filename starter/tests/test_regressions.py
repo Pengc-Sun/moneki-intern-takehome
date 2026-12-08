@@ -69,6 +69,17 @@ def test_duplicates_and_multi_row_orders(tmp_path):
     assert report.kept_refund_rows == 1
 
 
+def test_summary_counters_follow_kb001(tools):
+    """净营业额含退款、订单数按 order_id 去重、销量是净销量、客单价除以订单数。"""
+    data = tools.query_metrics("2026-06-01", "2026-06-30")
+
+    assert data["net_revenue"] == 30.0
+    assert data["refund_amount"] == 10.0
+    assert data["orders"] == 2
+    assert data["qty"] == 3
+    assert data["aov"] == 15.0
+
+
 def test_daily_metrics_refund_on_its_own_date(tools):
     """退款按退款行自己的日期归属；没有营业额的日期也要出现。"""
     days = {item["date"]: item for item in tools.daily_metrics("2026-06-01", "2026-06-03")["days"]}
