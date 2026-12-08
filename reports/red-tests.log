@@ -1,0 +1,32 @@
+FFFFFFF                                                                  [100%]
+=================================== FAILURES ===================================
+E   assert 2 == 1
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions.py:69: assert 2 == 1
+E   assert 0.0 == 10.0
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions.py:80: assert 0.0 == 10.0
+E   assert 20.0 == 30.0
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions.py:90: assert 20.0 == 30.0
+E   AssertionError: assert {'KB-001'} == {'KB-001', 'KB-002', 'KB-003'}
+      
+      Extra items in the right set:
+      'KB-003'
+      'KB-002'
+      Use -v to get more diff
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions.py:118: AssertionError: assert {'KB-001'} == {'KB-001', 'KB-002', 'KB-003'}
+E   AssertionError: assert 1 > 1
+     +  where 1 = len([Chunk(doc_id='KB-001', chunk_id='KB-001#4', text='长文 > 长文\n第10段：内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内...容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容', heading='长文 > 长文', kind='text', table_header=[])])
+     +    where [Chunk(doc_id='KB-001', chunk_id='KB-001#4', text='长文 > 长文\n第10段：内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内...容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容内容', heading='长文 > 长文', kind='text', table_header=[])] = <kbqa.index.BM25Index object at 0x1066a1d00>.chunks
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions.py:134: AssertionError: assert 1 > 1
+E   AssertionError: assert '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21' != '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21'
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions.py:146: AssertionError: assert '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21' != '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21'
+E   assert 4 == 3
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions.py:169: assert 4 == 3
+=========================== short test summary info ============================
+FAILED tests/test_regressions.py::test_duplicates_and_multi_row_orders - asse...
+FAILED tests/test_regressions.py::test_summary_counters_follow_kb001 - assert...
+FAILED tests/test_regressions.py::test_daily_metrics_refund_on_its_own_date
+FAILED tests/test_regressions.py::test_loader_indexes_txt_and_html - Assertio...
+FAILED tests/test_regressions.py::test_index_keeps_every_chunk - AssertionErr...
+FAILED tests/test_regressions.py::test_index_cache_key_tracks_kb_content - As...
+FAILED tests/test_regressions.py::test_health_counts_indexed_docs_and_clean_rows
+7 failed in 0.06s

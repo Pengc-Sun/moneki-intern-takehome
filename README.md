@@ -1,5 +1,31 @@
 # Moneki.ai 全栈开发实习生（AI 产品）：实操小任务
 
+## 提交说明：怎么跑
+
+环境：Python 3.12。以下命令都在作业包根目录执行。
+
+```bash
+cd starter
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt   # 装了 uv 的也可以用 make setup
+make rebuild                                # 从 ../data 与 ../knowledge_base 重建清洗表和检索索引
+make test                                   # 回归测试
+make run                                    # 服务起在 http://127.0.0.1:8000（前台运行，占住终端）
+```
+
+另开一个终端跑公开评测：
+
+```bash
+python3 eval/run_eval.py --base-url http://127.0.0.1:8000 --questions eval/public_questions.jsonl
+```
+
+- 换数据或知识库：`make rebuild DATA_DIR=/path/to/data KB_DIR=/path/to/knowledge_base`。
+  索引缓存键包含知识库文件内容，换库后会自动失效重建；`.cache/index.json` 是生成物，不再提交。
+- 调试过程、每个问题的根因、对应提交和回归测试：见 `DEBUG_LOG.md`。
+- 修复后公开评测 **22/22**：`reports/after-fixes/report.md`；初始基线 7/22：`reports/baseline/report.md`。
+- 实现口径以知识库 `KB-001` 为准，系统“今天”固定为 2026-09-01；
+  检索为 BM25 + 中文二元组 + 从知识库读取的别名词典，换知识库后不需要改代码。
+
 ## 时间
 
 任务分两轮。
