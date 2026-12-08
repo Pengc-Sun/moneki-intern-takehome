@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from kbqa.cleaning import build_clean_db
+from kbqa.index import build_index
 from kbqa.loader import load_knowledge_base
 from kbqa.tools import DataTools
 
@@ -118,3 +119,16 @@ def test_loader_indexes_txt_and_html(tmp_path):
     assert "发票请找前台" in by_id["KB-003"].text
     assert "alert" not in by_id["KB-003"].text
     assert any("README.md" in warning for warning in warnings)
+
+
+def test_index_keeps_every_chunk(tmp_path):
+    """一篇文档要切成多块存进索引，不能按 doc_id 只留一块。"""
+    paragraphs = "\n\n".join("第%d段：%s" % (i, "内容" * 60) for i in range(1, 12))
+    (tmp_path / "KB-001_长文.md").write_text(
+        "---\ndoc_id: KB-001\ntitle: 长文\n---\n\n# 长文\n\n" + paragraphs + "\n",
+        encoding="utf-8",
+    )
+    index = build_index(tmp_path)
+
+    assert len(index.chunks) > 1
+    assert len({chunk.chunk_id for chunk in index.chunks}) == len(index.chunks)

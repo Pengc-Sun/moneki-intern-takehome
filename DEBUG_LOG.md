@@ -39,3 +39,14 @@
 | 根因 | `starter/kbqa/loader.py:13`：`SUPPORTED_SUFFIXES = {".md", ".markdown"}`。契约与知识库 README 都说明 `.txt` 与 `.html` 是正式文档（无 YAML 头，信息在正文里）。 |
 | 修复 | 本提交 `fix(loader): index .txt and .html documents too`，白名单补 `.txt/.html/.htm`；已有 GB18030 解码与 HTML 可见正文解析直接复用。 |
 | 回归测试 | `tests/test_regressions.py::test_loader_indexes_txt_and_html`。修复前红：`assert {'KB-001'} == {'KB-001','KB-002','KB-003'}`，见 `reports/red-tests.log`。 |
+
+## 4. 建索引时按 doc_id 去重，每篇文档只剩最后一块
+
+| 项 | 内容 |
+|---|---|
+| 现象 | `/api/health` 的 `kb_chunks` 只有 25，而文档有 35 篇；R02「牛肉poke 含哪些过敏原」缺 KB-040，这篇文档其实已经加载；很多问题只在那几篇文档里打转，长文档后半段永远检索不到。 |
+| 假设 | 先怀疑切块器只切了一块。对真实文档单独跑 `chunk_documents`，KB-001 能切出十几块；所以问题在「切完之后」。又怀疑缓存没更新（见下一条），但即使刚重建，索引里每篇仍只有一块。 |
+| 验证 | 比较 `len(chunk_documents(documents))` 与 `len(index.chunks)`：真实知识库是 186 对 25；`.cache/index.json` 里每篇文档也确实只有一条 chunk。修复后用 `make rebuild` 输出「35 篇文档，186 个片段」。 |
+| 根因 | `starter/kbqa/index.py:161`：`list({chunk.doc_id: chunk for chunk in chunk_documents(documents)}.values())`。字典推导以 `doc_id` 为键，同一篇的后续块覆盖前面的块，最后只留下**最后一块**；过敏原表、退款时限这类正文中段因此丢失。 |
+| 修复 | 本提交 `fix(index): keep every chunk instead of one per doc`，直接使用 `chunk_documents(documents)` 的完整结果。 |
+| 回归测试 | `tests/test_regressions.py::test_index_keeps_every_chunk`。修复前红：`assert 1 > 1`（长文只切出 1 块），见 `reports/red-tests.log`。本提交后全量测试 `22 passed`。 |
