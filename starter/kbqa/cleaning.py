@@ -26,6 +26,9 @@ REMOVAL_REASONS = (
     "4_store_not_in_stores",
     "5_product_not_in_products",
     "6_duplicate_row",
+    # 不属于 §3 的剔除规则，而是 §4 的分类结果：销售行是 amount > 0、
+    # 退款行是 amount < 0，0 两边都不是，所以它不构成任何一行有效明细。
+    "7_zero_amount",
 )
 
 
@@ -144,6 +147,11 @@ def clean_rows(
             report.removed["6_duplicate_row"] += 1
             continue
         seen.add(key)
+        if cents == 0:
+            # KB-001 §4：销售行 amount > 0、退款行 amount < 0，0 两边都不是。
+            # 这类行通过了 §3 的全部剔除规则，但既不计订单也不计销量。
+            report.removed["7_zero_amount"] += 1
+            continue
         kept.append(key + (1 if cents < 0 else 0,))
     report.kept_rows = len(kept)
     report.kept_refund_rows = sum(1 for row in kept if row[-1])
