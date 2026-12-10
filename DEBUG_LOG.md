@@ -122,3 +122,77 @@ AI 给过、但被我否掉的诊断和修复：
 - **AI 的错误假设：`.txt/.html` 没进索引是因为解析失败。** 实际是 `SUPPORTED_SUFFIXES` 白名单在解析前就把文件跳过了；加日志/数文档列表才看清。
 
 我的确认方式统一是「独立重算 + 公开评测 + 回归测试」三重核对：先用不依赖服务代码的脚本按 KB-001 算出期望值，再让服务跑同一区间对比，最后把行为固化成 pytest；不只看 AI 的解释或单次输出。
+
+---
+
+# 调试记录（第二轮）
+
+第二轮结果：基础 34 / 34，进阶 0 / 8。三类未通过情形都由文字描述给出，不提供数据包，
+所以每一条都是**先自己构造数据和文档复现，确认是红的，再改**。
+
+## 怎么构造复现用例
+
+- **单测层**：`starter/tests/test_regressions_round2.py`，全部用 `tmp_path` 里的临时 POS 库和临时知识库。
+  修复前 **9 红 1 绿**，原始输出在 `reports/round2/red-tests.log`；那条绿的是刻意留的防回归守卫
+  （不带时间的问句仍要拿到现行版），它一开始就不该红。
+- **端到端层**：复制一份 `data/pos.db` 与 `knowledge_base/` 到 `/tmp/moneki-round2`，在副本上插 0 金额行、
+  加 `KB-074`、把 `KB-013` 改成已废止并加一份 v3，然后用 `make rebuild DATA_DIR=… KB_DIR=… VAR_DIR=…`
+  重建、起真实服务、打真实接口。全过程没有动仓库里的 `data/`、`knowledge_base/`、`eval/`。
+  步骤与实测输出见 `reports/round2/e2e-repro.md`。
+
+公开题库在干净环境重建后复跑：**22.00 / 22.00**，无回归（`reports/round2/after-fixes/`）。
+
+| 步骤 | 提交 | 修复 | 公开题 | 本步新转绿（第二轮用例） |
+|---|---|---|---|---|
+| 0 | `efbd3a7` | 补复现用例 | 22.00 / 22.00 | —（9 红 1 绿） |
+| 1 | `5fa41db` | 0 金额明细不算销售行 | 22.00 / 22.00 | 3 条 |
+| 2 | `c2abc79` | doc_id 取文件名编号 | 22.00 / 22.00 | 3 条 |
+| 3 | `2bf17d0` | 按问句时间判生效版本 | 22.00 / 22.00 | 3 条 |
+
+公开题分数三步都不动，这是预期内的：公开数据里本身没有 0 金额行（`7_zero_amount: 0`）、
+没有 doc_id 冲突、也没有带时间的检索题。这三处保的是**换一份数据和知识库之后**仍然成立。
+
+## 1. 0 金额明细被当成销售行
+
+| 项 | 内容 |
+|---|---|
+| 现象 | 金额写成 `0.00`、`¥0.00`、`0` 的明细被算进了 `valid_sales_rows`、汇总指标的订单数与销量；只有这类明细的日期被算成有订单，客单价返回 0 而不是空。 |
+| 假设 | 先怀疑解析层：`¥0.00` 会不会被当成空金额？查 `parse_amount`，三种写法都能正常解析成 0 分，所以不是解析问题，而且「被剔除」与「被多算」的现象正好相反。第二个假设是分类层把 0 归到了销售行——这与现象一致，去代码里对。 |
+| 验证 | 构造 3 行 0 金额明细（三种写法各一），其中 `2026-09-02` 整天只有这类明细。修复前：`valid_sales_rows` 比清洗后应有的行数多 3；`2026-06-10` 的订单数与销量被多算；`2026-09-02` 返回 `orders 1 / aov 0.0`。修复后：行数回到 18168，`2026-09-02` 返回 `orders 0 / aov null`。真实数据重建的台账里 `7_zero_amount: 0`，说明公开数据根本没覆盖这种行。 |
+| 根因 | `starter/kbqa/cleaning.py:147`：`kept.append(key + (1 if cents < 0 else 0,))`，`cents == 0` 落进 `else`，被标成 `is_refund=0` 的销售行。而 KB-001 §4 只定义了两类：销售行是 `amount > 0`，退款行是 `amount < 0`，0 两边都不是；契约 §1 的 `valid_sales_rows` 明写是「销售行 + 退款行」。 |
+| 修复 | 本提交 `fix(cleaning): 0 金额明细既不是销售行也不是退款行`。在 §3 六条剔除规则**之后**、按 §4 分类时丢弃，并单独记一个 `7_zero_amount` 台账项——不改动原有六条规则的顺序与计数，重复行仍然先按七字段判。放在清洗层而不是各个指标 SQL 里，是因为 `payment_mix`、`top_products`、`unit_price_check` 同样按 `is_refund=0` 数销售行，只改指标会漏。 |
+| 回归测试 | `tests/test_regressions_round2.py::test_zero_amount_rows_are_neither_sales_nor_refund`、`::test_zero_amount_rows_excluded_from_summary`、`::test_zero_amount_only_day_has_no_orders`。修复前红：行数、`orders`、`aov` 三处都不符。 |
+
+## 2. doc_id 用了文件头里的编号，不是文件名的
+
+| 项 | 内容 |
+|---|---|
+| 现象 | 文件名以 `KB-074` 开头、文件头写 `doc_id: KB-047` 的那份通知，检索命中时返回的 `doc_id` 是 `KB-047`，应为 `KB-074`。 |
+| 假设 | 先怀疑是索引或 `chunk_id` 生成时读错了来源。实际 `chunk_id` 是用 `document.doc_id` 拼的，索引的 `docs_meta` 也来自同一个 `Document`，所以只有一个来源会错：加载器。 |
+| 验证 | 构造 `KB-074_冷萃乌龙茶调价通知.md`（文件头 `doc_id: KB-047`）。修复前 `load_knowledge_base` 给出 `KB-047`；修复后给出 `KB-074` 并带一条告警，`chunk_id` 前缀同步变成 `KB-074#`。真实知识库 35 篇的文件名与文件头全部一致，修复后无新增告警，文档数不变。 |
+| 根因 | `starter/kbqa/loader.py:240`：`doc_id = str(meta.get("doc_id") or (match.group(1) if match else "")).strip()`——文件头优先于文件名。契约开头写的是「`doc_id` 指知识库文件名开头的编号」，知识库 README 第二节第 1 条也说编号由运营部统一分配、写在文件名里。 |
+| 修复 | 本提交 `fix(loader): doc_id 一律取文件名开头的编号`。文件名编号是唯一权威；文件名没有 `KB-xxx` 就不算文档（目录说明这类文件即使写了 `doc_id` 也不算），两者不一致时记一条告警。选「文件名必须存在」而不是「文件名优先、缺失时回退文件头」，是因为回退出来的 `doc_id` 并不满足契约对 `doc_id` 的定义。 |
+| 回归测试 | `::test_doc_id_comes_from_filename_not_front_matter`、`::test_doc_id_from_filename_reaches_the_index`、`::test_file_without_kb_prefix_is_not_a_document`。修复前红：`assert ['KB-047'] == ['KB-074']`、`assert {'KB-047'} == {'KB-074'}`、`assert ['KB-001', 'KB-999'] == ['KB-001']`。 |
+
+## 3. 问过去某个时间的规定，返回的不是当时生效的那一版
+
+| 项 | 内容 |
+|---|---|
+| 现象 | 检索「2026年5月的时候外卖订单的退款期限是多久」，前 5 条没有 KB-012；「2026年6月的时候充500送多少」没有 KB-010；退款政策再出一版、KB-013 改为已废止后，「今年7月的时候外卖订单多久内可以退款」也没有 KB-013。 |
+| 假设 | 第一个假设是检索器根本没有「版本/生效时间」的概念。读 `retriever.py` 后否掉了：`_eligible` 会按 `effective_from` 与后继版本的生效日期决定哪一版在场，`_effective_to` 与 `_in_chain` 也已经把取代链建好了。能力在，缺的是调用方——查 `service.retrieve`，它只传了 `query` 和 `top_k`，`as_of` 走默认值（今天）。 |
+| 验证 | 构造两族有版本的制度（退款 v1/v2、储值 v1/v2）加 4 篇含「外卖/订单/退款/充值」的干扰文档。修复前：5 月的问句返回 `KB-020, KB-050, KB-013, KB-030, KB-040`，KB-012 被「该版本自 2026-06-15 起已被 KB-013 取代」排除；6 月的问句同理拿不到 KB-010。再把 KB-013 改成已废止并加一份 8 月生效的 v3：修复前 7 月的问句返回 `KB-050, KB-014, KB-030, KB-040, KB-020`，KB-013 不在。修复后三条问句分别拿到 KB-012、KB-010、KB-013，且不带时间的问句仍然拿到现行版。 |
+| 根因 | `starter/kbqa/service.py:92`：`self.retriever.search(query or "", top_k=wanted)` 没有传 `as_of`。问答链路（`answerer._search`）是传 `plan.as_of` 的，只有 `/api/retrieve` 这条路漏了，于是检索评测里所有带时间的问句都按 2026-09-01 判生效。 |
+| 修复 | 本提交 `fix(retrieve): 按问句里的时间判定当时生效的那一版`。在 `retrieve` 里用 `parse_time` 解析问句、把 `spec.as_of` 传给检索器。只传 `as_of`，不传 `year` 与 `window`：这两项是问答链路的排序微调，对「哪一版当时有效」没有必要，而它们会改动已有题目的排序（`YEAR_PENALTY`、`WINDOW_BOOST`）。不带时间的问句 `as_of` 仍是今天，行为不变。 |
+| 回归测试 | `::test_retrieve_returns_version_effective_that_month`、`::test_retrieve_returns_version_effective_that_month_for_topup`、`::test_retrieve_returns_superseded_version_when_asked_about_its_period`，外加守卫 `::test_retrieve_without_time_still_returns_current_version`（这条修复前后都绿）。 |
+
+## 第二轮里我判断错的地方
+
+- **一开始把「进阶 0/8」归因成需要新功能。** 读题面说「原来的服务本身就答不对」时，我以为要加能力。
+  实际三条里有两条半是**已有能力没接上**：版本判定在检索器里早就有，只是 `/api/retrieve` 没传时间；
+  0 金额在口径里本来就没有定义，是分类写错。先去找「能力在哪、谁没调用」，比先设计新东西快得多。
+- **差点用「给这三类情形加特判」的方式修。** 例如在检索时直接给 `effective_from <= 问句时间` 的文档加分。
+  那样能过题，但换一份知识库（编号、日期、版本数都变）就失效，而且契约 §5 明写不要把答案写死在代码里。
+  最终选择把时间解析接进已有的 `as_of`，不新增任何针对具体文档的规则。
+- **`conftest.py` 的全局桩差点让新测试「假绿」。** 它会把 `Retriever.search` 整个换成固定返回 KB-013。
+  这次在模块导入期先存下真方法、测试里再装回去，否则第二轮的检索用例会测到桩而不是测到代码。
+
