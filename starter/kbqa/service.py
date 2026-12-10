@@ -19,6 +19,7 @@ from .planner import Planner
 from .retriever import Retriever
 from .sessions import SessionStore
 from .toolspec import TOOL_NAMES, TOOLS
+from .timeparse import parse_time
 from .tools import DataTools
 from .trace import Trace, TraceStore
 
@@ -87,9 +88,13 @@ class Service:
         """契约 §4：片段够就恰好给 top_k 条，不够才少给。
 
         `top_k` 大于索引里的片段总数时按总数封顶——这正是契约允许少给的那种情况。
+
+        问句里的时间要参与「哪一版当时有效」的判断（知识库 README 第二节第 4 条）：
+        不传的话检索器一律按今天过滤，问 2026 年 5 月的规定也只会拿到现行版。
         """
         wanted = max(1, min(int(top_k or 5), len(self.index.chunks) or 1))
-        result = self.retriever.search(query or "", top_k=wanted)
+        spec = parse_time(query or "", self.settings.today)
+        result = self.retriever.search(query or "", top_k=wanted, as_of=spec.as_of)
         return {"results": [hit.as_result() for hit in result.hits]}
 
     # -- 工具执行（live 模式下由模型驱动） ---------------------------------------
