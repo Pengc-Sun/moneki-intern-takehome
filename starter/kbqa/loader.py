@@ -237,9 +237,17 @@ def load_document(path: Path) -> Optional[Document]:
         meta = {"title": html_title.split("-")[0].strip() or html_title}
 
     match = _DOC_ID.match(path.name)
-    doc_id = str(meta.get("doc_id") or (match.group(1) if match else "")).strip()
-    if not doc_id:
+    if not match:
+        # 契约开头：doc_id 指文件名开头的编号。文件名没有编号就不是文档，
+        # 哪怕文件头里写了 doc_id（目录说明这类文件正是这样）。
         return None
+    doc_id = match.group(1)
+    declared_id = str(meta.get("doc_id") or "").strip()
+    if declared_id and declared_id != doc_id:
+        warnings.append(
+            "%s：文件头写的 doc_id 是 %s，按契约以文件名开头的 %s 为准"
+            % (path.name, declared_id, doc_id)
+        )
 
     declared = meta.get("stores")
     stores = declared or _sorted_unique(_STORE_CODE.findall(text))
