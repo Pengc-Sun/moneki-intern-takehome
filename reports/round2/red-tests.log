@@ -1,0 +1,45 @@
+FFFFFFFFF.                                                               [100%]
+=================================== FAILURES ===================================
+E   assert 6 == 3
+     +  where 6 = valid_sales_rows()
+     +    where valid_sales_rows = <kbqa.tools.DataTools object at 0x1047efbf0>.valid_sales_rows
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions_round2.py:84: assert 6 == 3
+E   assert 4 == 2
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions_round2.py:91: assert 4 == 2
+E   assert 1 == 0
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions_round2.py:102: assert 1 == 0
+E   AssertionError: assert ['KB-047'] == ['KB-074']
+      
+      At index 0 diff: 'KB-047' != 'KB-074'
+      Use -v to get more diff
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions_round2.py:122: AssertionError: assert ['KB-047'] == ['KB-074']
+E   AssertionError: assert {'KB-047'} == {'KB-074'}
+      
+      Extra items in the left set:
+      'KB-047'
+      Extra items in the right set:
+      'KB-074'
+      Use -v to get more diff
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions_round2.py:133: AssertionError: assert {'KB-047'} == {'KB-074'}
+E   AssertionError: assert ['KB-001', 'KB-999'] == ['KB-001']
+      
+      Left contains one more item: 'KB-999'
+      Use -v to get more diff
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions_round2.py:149: AssertionError: assert ['KB-001', 'KB-999'] == ['KB-001']
+E   AssertionError: assert 'KB-012' in ['KB-020', 'KB-050', 'KB-013', 'KB-030', 'KB-040']
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions_round2.py:266: AssertionError: assert 'KB-012' in ['KB-020', 'KB-050', 'KB-013', 'KB-030', 'KB-040']
+E   AssertionError: assert 'KB-010' in ['KB-020', 'KB-050', 'KB-011', 'KB-011', 'KB-013']
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions_round2.py:274: AssertionError: assert 'KB-010' in ['KB-020', 'KB-050', 'KB-011', 'KB-011', 'KB-013']
+E   AssertionError: assert 'KB-013' in ['KB-050', 'KB-014', 'KB-030', 'KB-040', 'KB-020']
+/Users/spc/moneki-intern-takehome/starter/tests/test_regressions_round2.py:297: AssertionError: assert 'KB-013' in ['KB-050', 'KB-014', 'KB-030', 'KB-040', 'KB-020']
+=========================== short test summary info ============================
+FAILED tests/test_regressions_round2.py::test_zero_amount_rows_are_neither_sales_nor_refund
+FAILED tests/test_regressions_round2.py::test_zero_amount_rows_excluded_from_summary
+FAILED tests/test_regressions_round2.py::test_zero_amount_only_day_has_no_orders
+FAILED tests/test_regressions_round2.py::test_doc_id_comes_from_filename_not_front_matter
+FAILED tests/test_regressions_round2.py::test_doc_id_from_filename_reaches_the_index
+FAILED tests/test_regressions_round2.py::test_file_without_kb_prefix_is_not_a_document
+FAILED tests/test_regressions_round2.py::test_retrieve_returns_version_effective_that_month
+FAILED tests/test_regressions_round2.py::test_retrieve_returns_version_effective_that_month_for_topup
+FAILED tests/test_regressions_round2.py::test_retrieve_returns_superseded_version_when_asked_about_its_period
+9 failed, 1 passed in 0.09s
